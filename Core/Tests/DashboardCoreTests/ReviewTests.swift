@@ -379,6 +379,29 @@ final class ClaudeResultTests: XCTestCase {
     }
 }
 
+final class RunOptionsTests: XCTestCase {
+    /// A Stop hook that waits for a reply kept every lesson running until the 20-minute watchdog.
+    func testEveryRunSwitchesOffTheUsersHooks() throws {
+        let arguments = RunOptions().arguments
+        let settings = try XCTUnwrap(arguments.firstIndex(of: "--settings"))
+        let json = try JSONSerialization.jsonObject(with: Data(arguments[settings + 1].utf8)) as? [String: Bool]
+        XCTAssertEqual(json, ["disableAllHooks": true])
+    }
+
+    func testModelAndEffortAreAddedOnlyWhenSet() {
+        let plain = RunOptions().arguments
+        XCTAssertFalse(plain.contains("--model"))
+        XCTAssertFalse(plain.contains("--effort"))
+
+        let chosen = RunOptions(model: " claude-opus-5-5 ", effort: "high").arguments
+        XCTAssertEqual(chosen.suffix(4), ["--model", "claude-opus-5-5", "--effort", "high"])
+    }
+
+    func testAnUnknownEffortIsLeftOut() {
+        XCTAssertFalse(RunOptions(effort: "turbo").arguments.contains("--effort"))
+    }
+}
+
 final class UsageTests: XCTestCase {
     func testTotalsRespectTheStartDateAndFileStoreRoundTrips() throws {
         var spent = ClaudeUsage()

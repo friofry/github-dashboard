@@ -275,7 +275,7 @@ struct FindingColumn: View {
             }
             Spacer()
             if let lesson = coordinator.library.lessons[pullRequest.id] {
-                Button("Lesson", systemImage: "graduationcap") { openURL(lesson) }
+                Button("Lesson", systemImage: "graduationcap") { open(lesson) }
                     .labelStyle(.iconOnly).help("Open the lesson for this pull request")
             }
             Button("Open pull request", systemImage: "arrow.up.right.square") { openURL(pullRequest.url) }
@@ -288,6 +288,15 @@ struct FindingColumn: View {
                     .help("Hide until there is new activity in this pull request")
             }
         }
+    }
+
+    /// SwiftUI's `openURL` drops `file://` links on macOS without a word, so a lesson goes through NSWorkspace.
+    private func open(_ lesson: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open(lesson)
+        #else
+        openURL(lesson)
+        #endif
     }
 }
 
@@ -684,7 +693,11 @@ struct ClaudeSettingsSection: View {
         Section {
             Toggle("Review new requests automatically", isOn: $coordinator.autoReview)
             Toggle("Also write a lesson for each review", isOn: $coordinator.makeLessons)
-            TextField("Model", text: $coordinator.model, prompt: Text("Claude Code default"))
+            TextField("Model", text: $coordinator.model, prompt: Text("Claude Code default, e.g. claude-opus-5-5"))
+            Picker("Effort", selection: $coordinator.effort) {
+                Text("Claude Code default").tag("")
+                ForEach(RunOptions.effortLevels, id: \.self) { Text($0).tag($0) }
+            }
             TextField("Explanation language", text: $coordinator.language, prompt: Text("English"))
             TextField("Spending limit per run, USD", value: $coordinator.maxRunBudget, format: .number)
             TextField("Daily limit for automatic runs, USD", value: $coordinator.dailyAutoBudget, format: .number)

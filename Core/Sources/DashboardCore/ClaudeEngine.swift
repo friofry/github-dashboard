@@ -31,12 +31,29 @@ public enum ClaudeError: LocalizedError {
 }
 
 public struct RunOptions: Sendable {
+    /// The levels `claude --effort` accepts; empty means Claude Code's default.
+    public static let effortLevels = ["low", "medium", "high", "xhigh", "max"]
+
     public var model: String
+    public var effort: String
     public var maxBudgetUSD: Double
 
-    public init(model: String = "", maxBudgetUSD: Double = 3) {
+    public init(model: String = "", effort: String = "", maxBudgetUSD: Double = 3) {
         self.model = model
+        self.effort = effort
         self.maxBudgetUSD = maxBudgetUSD
+    }
+
+    /// What every run adds to its own arguments.
+    public var arguments: [String] {
+        // The user's hooks are for interactive sessions: one that waits for a reply (a Stop hook that listens)
+        // keeps `claude -p` alive after it has answered, until the watchdog kills it.
+        var arguments = ["--settings", #"{"disableAllHooks":true}"#,
+                         "--max-budget-usd", String(format: "%.2f", maxBudgetUSD)]
+        let model = model.trimmingCharacters(in: .whitespaces)
+        if !model.isEmpty { arguments += ["--model", model] }
+        if Self.effortLevels.contains(effort) { arguments += ["--effort", effort] }
+        return arguments
     }
 }
 
@@ -154,8 +171,7 @@ public struct ClaudeCLI: ReviewEngine {
     private func run(_ arguments: [String], options: RunOptions, in directory: URL, input: String,
                      timeout: TimeInterval, sink: RunSink?) async throws -> ClaudeResult {
         guard let executable = Self.executable else { throw ClaudeError.notInstalled }
-        var arguments = arguments + ["--max-budget-usd", String(format: "%.2f", options.maxBudgetUSD)]
-        if !options.model.isEmpty { arguments += ["--model", options.model] }
+        let arguments = arguments + options.arguments
         let environment = Self.claudeEnvironment(from: environment)
 
         return try await Task.detached {

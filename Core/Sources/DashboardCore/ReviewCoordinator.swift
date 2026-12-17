@@ -9,6 +9,8 @@ public protocol ReviewPreferences: AnyObject {
     var autoReview: Bool { get set }
     var makeLessons: Bool { get set }
     var claudeModel: String { get set }
+    /// One of `RunOptions.effortLevels`; empty means Claude Code's default.
+    var claudeEffort: String { get set }
     var maxRunBudget: Double { get set }
     /// Automatic runs stop for the day once today's spending reaches this.
     var dailyAutoBudget: Double { get set }
@@ -59,6 +61,7 @@ public final class ReviewCoordinator {
     }
     public var makeLessons: Bool { didSet { preferences.makeLessons = makeLessons } }
     public var model: String { didSet { preferences.claudeModel = model } }
+    public var effort: String { didSet { preferences.claudeEffort = effort } }
     public var maxRunBudget: Double { didSet { preferences.maxRunBudget = maxRunBudget } }
     public var dailyAutoBudget: Double { didSet { preferences.dailyAutoBudget = dailyAutoBudget } }
     public var language: String { didSet { preferences.reviewLanguage = language } }
@@ -103,6 +106,7 @@ public final class ReviewCoordinator {
         autoReview = preferences.autoReview
         makeLessons = preferences.makeLessons
         model = preferences.claudeModel
+        effort = preferences.claudeEffort
         maxRunBudget = preferences.maxRunBudget
         dailyAutoBudget = preferences.dailyAutoBudget
         language = preferences.reviewLanguage
@@ -239,7 +243,7 @@ public final class ReviewCoordinator {
     }
 
     private func run(_ pullRequest: PullRequest) async {
-        let options = RunOptions(model: model, maxBudgetUSD: maxRunBudget)
+        let options = RunOptions(model: model, effort: effort, maxBudgetUSD: maxRunBudget)
         defer { working[pullRequest.id] = nil }
         // From here the run journal keeps track of it, not the queue.
         preferences.reviewQueue.removeAll { $0 == pullRequest.id }
