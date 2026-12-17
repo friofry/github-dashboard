@@ -3,13 +3,51 @@ name: CI
 on:
   push:
     branches: [main]
+    paths: &code
+      - 'App/**'
+      - 'Core/**'
+      - 'GitHubDashboard.xcodeproj/**'
+      - 'project.yml'
+      - '.github/workflows/ci.yml'
+  # No paths filter on pull_request: `test` is a required check, and a workflow that never
+  # starts leaves it pending forever. A skipped job counts as passed, so `changes` decides.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # A macOS minute costs ten Linux ones: ask on Linux whether the code changed at all.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        with:
+          filters: |
+            code:
+              - 'App/**'
+              - 'Core/**'
+              - 'GitHubDashboard.xcodeproj/**'
+              - 'project.yml'
+              - '.github/workflows/ci.yml'
+
   test:
+    needs: changes
+    if: >
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true')
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
