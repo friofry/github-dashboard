@@ -86,6 +86,11 @@ public final class UserDefaultsPreferences: PreferencesStore, ReviewPreferences,
         set { defaults.set(newValue, forKey: "claudeEffort") }
     }
 
+    public var claudeReviewer: String {
+        get { defaults.string(forKey: "claudeReviewer") ?? "" }
+        set { defaults.set(newValue, forKey: "claudeReviewer") }
+    }
+
     public var maxRunBudget: Double {
         get { defaults.object(forKey: "maxRunBudget") as? Double ?? 3 }
         set { defaults.set(newValue, forKey: "maxRunBudget") }
@@ -200,6 +205,7 @@ public final class InMemoryPreferences: PreferencesStore, ReviewPreferences, Res
     public var makeLessons = false
     public var claudeModel = ""
     public var claudeEffort = ""
+    public var claudeReviewer = ""
     public var maxRunBudget = 3.0
     public var dailyAutoBudget = 10.0
     public var reviewLanguage = ""

@@ -13,6 +13,20 @@ public struct ClaudeUsage: Codable, Sendable, Equatable {
     public init() {}
 
     public var totalTokens: Int { inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens }
+
+    /// Two runs made for one result, such as `/code-review` and the pass that puts its findings in the form.
+    public static func + (lhs: ClaudeUsage, rhs: ClaudeUsage) -> ClaudeUsage {
+        var sum = lhs
+        sum.inputTokens += rhs.inputTokens
+        sum.outputTokens += rhs.outputTokens
+        sum.cacheReadTokens += rhs.cacheReadTokens
+        sum.cacheWriteTokens += rhs.cacheWriteTokens
+        sum.costUSD += rhs.costUSD
+        sum.durationMs += rhs.durationMs
+        // The run that cost more names the model, as within one run.
+        if rhs.costUSD > lhs.costUSD || lhs.model.isEmpty { sum.model = rhs.model }
+        return sum
+    }
 }
 
 public struct UsageEntry: Codable, Identifiable, Sendable, Equatable {

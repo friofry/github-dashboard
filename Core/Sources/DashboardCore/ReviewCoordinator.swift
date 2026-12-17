@@ -11,6 +11,8 @@ public protocol ReviewPreferences: AnyObject {
     var claudeModel: String { get set }
     /// One of `RunOptions.effortLevels`; empty means Claude Code's default.
     var claudeEffort: String { get set }
+    /// A `ReviewCoordinator.Reviewer` raw value.
+    var claudeReviewer: String { get set }
     var maxRunBudget: Double { get set }
     /// Automatic runs stop for the day once today's spending reaches this.
     var dailyAutoBudget: Double { get set }
@@ -30,6 +32,14 @@ public protocol ReviewPreferences: AnyObject {
 @Observable
 public final class ReviewCoordinator {
     public enum Phase: Equatable, Sendable { case queued, reviewing, teaching }
+
+    /// Who finds the problems. The `pr-review` skill always writes the form the app shows.
+    public enum Reviewer: String, CaseIterable, Sendable {
+        /// The app's own `pr-review` skill, with no tools, from the diff the app fetched.
+        case dashboard = ""
+        /// Claude Code's built-in `/code-review`, which fetches the pull request with `gh` itself.
+        case claudeCode = "code-review"
+    }
 
     public enum Status: Equatable, Sendable {
         case none
@@ -62,6 +72,11 @@ public final class ReviewCoordinator {
     public var makeLessons: Bool { didSet { preferences.makeLessons = makeLessons } }
     public var model: String { didSet { preferences.claudeModel = model } }
     public var effort: String { didSet { preferences.claudeEffort = effort } }
+    public var reviewer: Reviewer { didSet { preferences.claudeReviewer = reviewer.rawValue } }
+    /// What Claude Code offers to this account; empty until `loadModels()` has heard from it.
+    public private(set) var models: [ClaudeModel] = []
+    /// Why the models could not be listed, until a later `loadModels()` succeeds.
+    public private(set) var modelsProblem: String?
     public var maxRunBudget: Double { didSet { preferences.maxRunBudget = maxRunBudget } }
     public var dailyAutoBudget: Double { didSet { preferences.dailyAutoBudget = dailyAutoBudget } }
     public var language: String { didSet { preferences.reviewLanguage = language } }
@@ -107,6 +122,7 @@ public final class ReviewCoordinator {
         makeLessons = preferences.makeLessons
         model = preferences.claudeModel
         effort = preferences.claudeEffort
+        reviewer = Reviewer(rawValue: preferences.claudeReviewer) ?? .dashboard
         maxRunBudget = preferences.maxRunBudget
         dailyAutoBudget = preferences.dailyAutoBudget
         language = preferences.reviewLanguage
@@ -215,6 +231,16 @@ public final class ReviewCoordinator {
         waiting.sorted { $0.id < $1.id }.forEach(request)
     }
 
+    /// Asks Claude Code which models it offers. Cheap: no tokens, about a second.
+    public func loadModels() async {
+        do {
+            models = try await engine.models()
+            modelsProblem = nil
+        } catch {
+            modelsProblem = error.localizedDescription
+        }
+    }
+
     /// Waits until the queue is empty. For tests and for callers that need the result.
     public func waitUntilIdle() async {
         await worker?.value
@@ -243,7 +269,8 @@ public final class ReviewCoordinator {
     }
 
     private func run(_ pullRequest: PullRequest) async {
-        let options = RunOptions(model: model, effort: effort, maxBudgetUSD: maxRunBudget)
+        let options = RunOptions(model: model, effort: effort, maxBudgetUSD: maxRunBudget,
+                                 codeReviewTarget: reviewer == .claudeCode ? pullRequest.url : nil)
         defer { working[pullRequest.id] = nil }
         // From here the run journal keeps track of it, not the queue.
         preferences.reviewQueue.removeAll { $0 == pullRequest.id }

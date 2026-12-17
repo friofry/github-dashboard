@@ -18,6 +18,12 @@ There are two ways to be called.
   The metadata may carry the pull request's `description`. You have no tools. Reply with the review object and
   nothing else. When the metadata names a `language`, write everything in it except `comment`, which stays in
   English.
+
+  When a `<code-review-findings>` block follows, Claude Code's built-in `/code-review` has already looked for
+  problems, one per line (`path:line — important|pre_existing|nit — what is wrong. Fix: ...`), or `(none)`.
+  Report exactly those findings and no others: write each in the form below, taking `severity` from its word
+  (`important` is `high`, `pre_existing` is `medium`, `nit` is `low`) and the line numbers from the diff.
+  With `(none)` the review has no findings, and the context is still written.
 - **By a person**, with `owner/repo#123` or a pull request URL. Fetch the input yourself:
   `gh pr view <n> --repo <owner/repo> --json number,title,url,author,baseRefName,headRefOid,body` and
   `gh pr diff <n> --repo <owner/repo>`. Work out new-file line numbers from the hunk headers. Write the

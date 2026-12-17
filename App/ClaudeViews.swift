@@ -278,6 +278,13 @@ struct FindingColumn: View {
                 Button("Lesson", systemImage: "graduationcap") { open(lesson) }
                     .labelStyle(.iconOnly).help("Open the lesson for this pull request")
             }
+            #if os(macOS)
+            if let link = CodePanelLink.url(for: pullRequest), NSWorkspace.shared.urlForApplication(toOpen: link) != nil {
+                Button("Architecture", systemImage: "square.3.layers.3d") { open(link) }
+                    .labelStyle(.iconOnly)
+                    .help("Open the change in CodePanel: the repository's architecture with what this pull request touches")
+            }
+            #endif
             Button("Open pull request", systemImage: "arrow.up.right.square") { openURL(pullRequest.url) }
                 .labelStyle(.iconOnly).help("Open the pull request on GitHub")
             if coordinator.doneMarks.isDone(pullRequest) {
@@ -290,12 +297,12 @@ struct FindingColumn: View {
         }
     }
 
-    /// SwiftUI's `openURL` drops `file://` links on macOS without a word, so a lesson goes through NSWorkspace.
-    private func open(_ lesson: URL) {
+    /// SwiftUI's `openURL` drops `file://` links on macOS without a word, so lessons and `mp://` links go through NSWorkspace.
+    private func open(_ url: URL) {
         #if os(macOS)
-        NSWorkspace.shared.open(lesson)
+        NSWorkspace.shared.open(url)
         #else
-        openURL(lesson)
+        openURL(url)
         #endif
     }
 }
@@ -693,18 +700,63 @@ struct ClaudeSettingsSection: View {
         Section {
             Toggle("Review new requests automatically", isOn: $coordinator.autoReview)
             Toggle("Also write a lesson for each review", isOn: $coordinator.makeLessons)
-            TextField("Model", text: $coordinator.model, prompt: Text("Claude Code default, e.g. claude-opus-5-5"))
-            Picker("Effort", selection: $coordinator.effort) {
-                Text("Claude Code default").tag("")
-                ForEach(RunOptions.effortLevels, id: \.self) { Text($0).tag($0) }
+            Picker("Review by", selection: $coordinator.reviewer) {
+                Text("GitHub Dashboard pr-review").tag(ReviewCoordinator.Reviewer.dashboard)
+                Text("Claude Code /code-review").tag(ReviewCoordinator.Reviewer.claudeCode)
             }
+            modelPicker
+            effortPicker
             TextField("Explanation language", text: $coordinator.language, prompt: Text("English"))
             TextField("Spending limit per run, USD", value: $coordinator.maxRunBudget, format: .number)
             TextField("Daily limit for automatic runs, USD", value: $coordinator.dailyAutoBudget, format: .number)
         } header: {
             Text("Claude reviews")
         } footer: {
-            Text("Automatic reviews cover requests that arrive after you switch this on, and new commits in reviewed pull requests; past the daily limit they wait for you. Lessons need the teach skill in Claude Code and cost more than the review itself. A comment is posted to GitHub only when you press Publish and confirm.")
+            VStack(alignment: .leading, spacing: 4) {
+                if let problem = coordinator.modelsProblem {
+                    Text("Could not list Claude Code's models: \(problem)").foregroundStyle(.red)
+                }
+                Text("Automatic reviews cover requests that arrive after you switch this on, and new commits in reviewed pull requests; past the daily limit they wait for you. Lessons need the teach skill in Claude Code and cost more than the review itself. A comment is posted to GitHub only when you press Publish and confirm.")
+                Text("pr-review reads only the diff the app fetched and has no tools. Claude Code /code-review fetches the pull request with gh itself (nothing else is allowed), then pr-review puts its findings in the form, so a review costs a little more.")
+            }
         }
+        .task { await coordinator.loadModels() }
+    }
+
+    private var choices: ModelChoices { ModelChoices(coordinator.models) }
+
+    /// The models Claude Code lists for this account, the same as its own picker.
+    private var modelPicker: some View {
+        Picker("Model", selection: $coordinator.model) {
+            Text(choices.defaultModel.map { "Claude Code default (\(name(of: $0)))" } ?? "Claude Code default").tag("")
+            if !choices.lists(coordinator.model) {
+                // A full name typed before the list existed, such as claude-opus-5-5.
+                Text(choices.model(for: coordinator.model).map { "\($0.displayName) (\(coordinator.model))" } ?? coordinator.model)
+                    .tag(coordinator.model)
+            }
+            ForEach(choices.main) { Text($0.displayName).tag($0.value) }
+            if !choices.more.isEmpty {
+                Section("More models") {
+                    ForEach(choices.more) { Text($0.displayName).tag($0.value) }
+                }
+            }
+        }
+    }
+
+    private var effortPicker: some View {
+        let levels = choices.effortLevels(for: coordinator.model)
+        return Picker("Effort", selection: $coordinator.effort) {
+            Text("Claude Code default").tag("")
+            if !coordinator.effort.isEmpty, !levels.contains(coordinator.effort) {
+                Text("\(coordinator.effort) (not for this model)").tag(coordinator.effort)
+            }
+            ForEach(levels, id: \.self) { Text($0).tag($0) }
+        }
+        .disabled(levels.isEmpty)
+    }
+
+    /// "Opus 5.5" for the default entry, whose own name is only "Default (recommended)".
+    private func name(of model: ClaudeModel) -> String {
+        (choices.main + choices.more).first { $0.resolvedModel == model.resolvedModel }?.displayName ?? model.resolvedModel
     }
 }
