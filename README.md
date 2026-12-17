@@ -41,6 +41,7 @@ Everything is optional. Copy `.env.example` to `.env` and edit:
 | `GITHUB_ORGS` | Show only these organizations or users, e.g. `acme, octocat`. Empty = all repositories. |
 | `IGNORED_LOGINS` | Hide activity from these logins, e.g. a CI account. Bots are always hidden. |
 | `BUNDLE_ID`, `DEVELOPMENT_TEAM` | App identity and signing, for a real device. |
+| `MACOS_SIGN_IDENTITY` | Certificate for the macOS app, e.g. `Developer ID Application`. Without it the build is signed ad hoc and the keychain asks for your password after every rebuild. |
 | `IOS_SIMULATOR` | Simulator name for `run_ios.sh`. |
 
 There is no token in `.env`: `run_ios.sh` hands the simulator `gh auth token`, or `GH_TOKEN` if you export it in

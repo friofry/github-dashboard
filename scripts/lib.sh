@@ -17,7 +17,7 @@ load_env() {
         value="${value%\"}"
         value="${value#\"}"
         case "$key" in
-            GITHUB_ORGS | IGNORED_LOGINS | BUNDLE_ID | DEVELOPMENT_TEAM | IOS_SIMULATOR)
+            GITHUB_ORGS | IGNORED_LOGINS | BUNDLE_ID | DEVELOPMENT_TEAM | MACOS_SIGN_IDENTITY | IOS_SIMULATOR)
                 printf -v "$key" '%s' "$value"
                 ;;
             GH_TOKEN)
@@ -47,6 +47,11 @@ build() {
     )
     [[ -n "${BUNDLE_ID:-}" ]] && settings+=("DASHBOARD_BUNDLE_ID=$BUNDLE_ID")
     [[ -n "${DEVELOPMENT_TEAM:-}" ]] && settings+=("DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM")
+    # Ad hoc signing names the app by the hash of this one build, so the keychain asks again after every
+    # rebuild. A certificate names it by team and bundle id, which stay the same.
+    if [[ -n "${MACOS_SIGN_IDENTITY:-}" && "$2" == *macOS* ]]; then
+        settings+=("CODE_SIGN_STYLE=Manual" "CODE_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY")
+    fi
 
     echo "Building ($1, $(commit_id))…"
     xcodebuild -quiet -project "$PROJECT" -scheme "$SCHEME" -configuration "$1" \
